@@ -173,24 +173,42 @@ export default function ProductDetail({ product, onBack, onAddToCart, onBuyNow, 
             </div>
           )}
 
-          {/* Giá tiền */}
+          {/* Giá tiền & Tình trạng kho */}
           <div
             style={{
               background: '#fff7ed',
               padding: '12px 20px',
               borderRadius: '14px',
               display: 'flex',
-              alignItems: 'baseline',
+              alignItems: 'center',
+              justifyContent: 'space-between',
               gap: '12px',
+              flexWrap: 'wrap',
               marginBottom: '20px',
             }}
           >
-            <span style={{ fontSize: '2rem', fontWeight: '800', color: '#ff6b35' }}>
-              {formatCurrency(product.price)}
-            </span>
-            {product.originalPrice && product.originalPrice > product.price && (
-              <span style={{ fontSize: '1.15rem', color: '#94a3b8', textDecoration: 'line-through' }}>
-                {formatCurrency(product.originalPrice)}
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '12px' }}>
+              <span style={{ fontSize: '2rem', fontWeight: '800', color: '#ff6b35' }}>
+                {formatCurrency(product.price)}
+              </span>
+              {product.originalPrice && product.originalPrice > product.price && (
+                <span style={{ fontSize: '1.15rem', color: '#94a3b8', textDecoration: 'line-through' }}>
+                  {formatCurrency(product.originalPrice)}
+                </span>
+              )}
+            </div>
+            {product.stock !== undefined && (
+              <span
+                style={{
+                  fontSize: '0.82rem',
+                  fontWeight: '700',
+                  padding: '4px 12px',
+                  borderRadius: '999px',
+                  background: product.stock <= 0 ? '#fee2e2' : product.stock <= 3 ? '#fef3c7' : '#dcfce7',
+                  color: product.stock <= 0 ? '#b91c1c' : product.stock <= 3 ? '#b45309' : '#15803d',
+                }}
+              >
+                {product.stock <= 0 ? '✕ Tạm hết hàng' : `✓ Còn ${product.stock} sẵn sàng`}
               </span>
             )}
           </div>
@@ -486,23 +504,33 @@ export default function ProductDetail({ product, onBack, onAddToCart, onBuyNow, 
           <div style={{ display: 'flex', gap: '14px', marginTop: '10px' }}>
             <button
               className="btn-primary-cta"
+              disabled={product.stock !== undefined && product.stock <= 0}
               onClick={handleAddToCartWithSize}
-              style={{ padding: '14px 28px', fontSize: '1rem', flex: 1 }}
+              style={{
+                padding: '14px 28px',
+                fontSize: '1rem',
+                flex: 1,
+                opacity: product.stock !== undefined && product.stock <= 0 ? 0.5 : 1,
+                cursor: product.stock !== undefined && product.stock <= 0 ? 'not-allowed' : 'pointer',
+              }}
             >
-              🛒 Thêm vào giỏ {productSizeInfo ? `(${selectedSize})` : ''}
+              {product.stock !== undefined && product.stock <= 0
+                ? 'Tạm hết hàng'
+                : `🛒 Thêm vào giỏ ${productSizeInfo ? `(${selectedSize})` : ''}`}
             </button>
             <button
               type="button"
+              disabled={product.stock !== undefined && product.stock <= 0}
               onClick={handleBuyNowWithSize}
               style={{
-                background: '#ea580c',
+                background: product.stock !== undefined && product.stock <= 0 ? '#94a3b8' : '#ea580c',
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: '14px',
                 padding: '14px 28px',
                 fontSize: '1rem',
                 fontWeight: '700',
-                cursor: 'pointer',
+                cursor: product.stock !== undefined && product.stock <= 0 ? 'not-allowed' : 'pointer',
                 flex: 1,
               }}
             >

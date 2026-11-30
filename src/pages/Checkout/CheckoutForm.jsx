@@ -94,35 +94,13 @@ export default function CheckoutForm({
   };
 
   const handleToggleExtraService = (serviceKey) => {
-<<<<<<< Updated upstream
-    const current = formData.extraServices || ["vet", "cushion", "guarantee"];
-=======
     const current = formData.extraServices || [];
->>>>>>> Stashed changes
     const updated = current.includes(serviceKey)
       ? current.filter((k) => k !== serviceKey)
       : [...current, serviceKey];
     setFormData((prev) => ({ ...prev, extraServices: updated }));
   };
 
-<<<<<<< Updated upstream
-  // Nút điền nhanh dữ liệu mẫu phục vụ kiểm thử
-  const handleFillDemo = () => {
-    setFormData({
-      fullName: "Trần Minh Hiển",
-      phone: "0988666888",
-      email: "minhhien.petcare@gmail.com",
-      city: "HCM",
-      address: "456 Nguyễn Thị Minh Khai, Phường 5, Quận 3",
-      deliveryTime: "morning",
-      note: "Chuẩn bị chuồng đệm ấm có máy lạnh cho bé, gọi trước khi đến 30 phút.",
-      extraServices: ["vet", "cushion", "guarantee"],
-    });
-    setErrors({});
-  };
-
-=======
->>>>>>> Stashed changes
   // Kiểm tra tính hợp lệ của dữ liệu trước khi chuyển bước
   const validateForm = () => {
     const newErrors = {};
@@ -147,13 +125,9 @@ export default function CheckoutForm({
     }
 
     // QUY TẮC NGHIỆP VỤ: Mặt hàng thú cưng chỉ giao tận nhà tại TP.HCM (Mô hình 100% Online)
-<<<<<<< Updated upstream
-    if (hasPet && formData.city !== "HCM") {
-=======
     if (!formData.city) {
       newErrors.city = 'Vui lòng chọn Tỉnh / Thành phố nhận hàng!';
     } else if (hasPet && formData.city !== 'HCM') {
->>>>>>> Stashed changes
       newErrors.city =
         "Mô hình Online: Thú cưng sống chỉ hỗ trợ giao hàng tận nhà tại TP. Hồ Chí Minh bằng xe máy lạnh chuyên dụng. Quý khách ở tỉnh thành khác vui lòng chọn TP. Hồ Chí Minh hoặc chỉ đặt các sản phẩm thức ăn / phụ kiện.";
     }
@@ -421,11 +395,7 @@ export default function CheckoutForm({
             <select
               name="city"
               className="form-input"
-<<<<<<< Updated upstream
-              value={formData.city || "HCM"}
-=======
               value={formData.city || ''}
->>>>>>> Stashed changes
               onChange={handleChange}
               style={{
                 borderColor: errors.city ? "#ef4444" : undefined,
@@ -449,11 +419,7 @@ export default function CheckoutForm({
             </select>
             {errors.city ? (
               <div className="cf-field-error">✕ {errors.city}</div>
-<<<<<<< Updated upstream
-            ) : hasPet && formData.city !== "HCM" ? (
-=======
             ) : hasPet && formData.city && formData.city !== 'HCM' ? (
->>>>>>> Stashed changes
               <div className="cf-field-error">
                 ⚠️ Thú cưng sống chỉ hỗ trợ giao tại TP. Hồ Chí Minh. Vui lòng
                 chọn TP. Hồ Chí Minh.
@@ -468,11 +434,7 @@ export default function CheckoutForm({
             <select
               name="deliveryTime"
               className="form-input"
-<<<<<<< Updated upstream
-              value={formData.deliveryTime || "morning"}
-=======
               value={formData.deliveryTime || ''}
->>>>>>> Stashed changes
               onChange={handleChange}
             >
               <option value="">-- Chọn thời gian nhận hàng --</option>
@@ -543,15 +505,9 @@ export default function CheckoutForm({
                   label: "Hợp đồng bảo hành thuần chủng & Sổ tiêm vắc xin",
                 },
               ].map((service) => {
-<<<<<<< Updated upstream
-                const isChecked = (
-                  formData.extraServices || ["vet", "cushion", "guarantee"]
-                ).includes(service.id);
-=======
                 const isChecked = (formData.extraServices || []).includes(
                   service.id
                 );
->>>>>>> Stashed changes
                 return (
                   <div
                     key={service.id}

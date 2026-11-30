@@ -25,10 +25,12 @@ export default function Login({ onLoginSuccess, onSwitchToRegister, onClose, use
     if (cleanId === 'admin@petcare.com' && password === 'admin123') {
       if (onLoginSuccess) {
         onLoginSuccess({
+          id: 'USR-ADMIN',
           name: 'Quản Trị Viên (Admin)',
           email: 'admin@petcare.com',
           role: 'admin',
           phone: '1900 8899',
+          status: 'active',
         });
       }
       return;
@@ -42,12 +44,19 @@ export default function Login({ onLoginSuccess, onSwitchToRegister, onClose, use
     );
 
     if (matchedUser) {
+      if (matchedUser.status === 'locked') {
+        setErrorMessage('Tài khoản này đã bị tạm khóa bởi Quản trị viên. Vui lòng liên hệ hotline 1900 8899!');
+        return;
+      }
       if (onLoginSuccess) {
         onLoginSuccess({
+          id: matchedUser.id,
           name: matchedUser.name,
           email: matchedUser.email,
           role: matchedUser.role || 'user',
           phone: matchedUser.phone,
+          address: matchedUser.address || '',
+          status: matchedUser.status || 'active',
         });
       }
       return;
@@ -61,6 +70,18 @@ export default function Login({ onLoginSuccess, onSwitchToRegister, onClose, use
       return;
     }
 
+    const existingAccount = users.find(
+      (u) => u.email?.toLowerCase() === cleanId || u.phone === cleanId
+    );
+    if (existingAccount) {
+      if (existingAccount.status === 'locked') {
+        setErrorMessage('Tài khoản này đã bị tạm khóa bởi Quản trị viên!');
+        return;
+      }
+      setErrorMessage('Mật khẩu không chính xác! Vui lòng kiểm tra lại.');
+      return;
+    }
+
     if (cleanId && password.length >= 6) {
       // Đăng nhập thành công với vai trò user
       const displayName = cleanId.includes('@')
@@ -68,10 +89,12 @@ export default function Login({ onLoginSuccess, onSwitchToRegister, onClose, use
         : `Khách hàng ${cleanId.slice(-4)}`;
       if (onLoginSuccess) {
         onLoginSuccess({
+          id: `USR-${Date.now()}`,
           name: displayName,
           email: cleanId.includes('@') ? cleanId : `${cleanId}@petcare.local`,
           role: 'user',
           phone: !cleanId.includes('@') ? cleanId : '',
+          status: 'active',
         });
       }
       return;

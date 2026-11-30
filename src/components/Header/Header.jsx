@@ -8,6 +8,7 @@ export default function Header({
   wishlistCount,
   onOpenCart,
   onOpenAuth,
+  onOpenAccount,
   activeCategory,
   setActiveCategory,
   priceRange,
@@ -144,7 +145,10 @@ export default function Header({
           {/* Nút Đăng nhập / Tài khoản người dùng (Phân quyền Role-based) */}
           {currentUser ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <div
+              <button
+                type="button"
+                onClick={() => onOpenAccount && onOpenAccount()}
+                title="Xem hồ sơ tài khoản & lịch sử đơn hàng"
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -153,6 +157,8 @@ export default function Header({
                   border: '1.5px solid #fed7aa',
                   padding: '5px 12px',
                   borderRadius: '30px',
+                  cursor: 'pointer',
+                  textAlign: 'left',
                 }}
               >
                 <div
@@ -183,10 +189,10 @@ export default function Header({
                       color: currentUser.role === 'admin' ? '#ff6b35' : '#10b981',
                     }}
                   >
-                    {currentUser.role === 'admin' ? 'Quản Trị Viên' : 'Khách Hàng'}
+                    {currentUser.role === 'admin' ? 'Quản Trị Viên' : 'Tài khoản & Đơn hàng'}
                   </span>
                 </div>
-              </div>
+              </button>
               <button
                 type="button"
                 onClick={onLogout}

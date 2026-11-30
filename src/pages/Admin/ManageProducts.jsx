@@ -1,9 +1,14 @@
 // src/pages/Admin/ManageProducts.jsx
-// Nhiệm vụ: Đạt - Quản lý danh mục thú cưng, cập nhật trạng thái & kho hàng
-import React, { useState } from 'react';
+// Nhiệm vụ: Đạt - Quản lý danh mục thú cưng, cập nhật trạng thái & tồn kho đồng bộ với cửa hàng
+import { useState } from 'react';
 import { formatCurrency } from '../../data/products';
 
-export default function ManageProducts({ products = [], onAddProduct, onDeleteProduct }) {
+export default function ManageProducts({
+  products = [],
+  onAddProduct,
+  onUpdateProduct,
+  onDeleteProduct,
+}) {
   const [isAdding, setIsAdding] = useState(false);
   const [newProduct, setNewProduct] = useState({
     name: '',
@@ -11,6 +16,7 @@ export default function ManageProducts({ products = [], onAddProduct, onDeletePr
     categoryName: 'Chó cảnh thuần chủng',
     price: '',
     originalPrice: '',
+    stock: '5',
     age: '2 tháng tuổi',
     gender: 'Đực',
     image: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=600&auto=format&fit=crop&q=80',
@@ -25,11 +31,14 @@ export default function ManageProducts({ products = [], onAddProduct, onDeletePr
       return;
     }
 
+    const stockValue = Math.max(0, parseInt(newProduct.stock, 10) || 0);
     const created = {
       ...newProduct,
       id: Date.now(),
       price: Number(newProduct.price),
       originalPrice: Number(newProduct.originalPrice || newProduct.price),
+      stock: stockValue,
+      sold: 0,
       rating: 5.0,
       reviewsCount: 1,
       tags: [newProduct.age, 'Đã tiêm vắc xin', 'Mới nhập'],
@@ -43,6 +52,7 @@ export default function ManageProducts({ products = [], onAddProduct, onDeletePr
       categoryName: 'Chó cảnh thuần chủng',
       price: '',
       originalPrice: '',
+      stock: '5',
       age: '2 tháng tuổi',
       gender: 'Đực',
       image: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=600&auto=format&fit=crop&q=80',
@@ -51,15 +61,27 @@ export default function ManageProducts({ products = [], onAddProduct, onDeletePr
     });
   };
 
+  const handleAdjustStock = (item, delta) => {
+    if (!onUpdateProduct) return;
+    const currentStock = Number(item.stock ?? 0);
+    const nextStock = Math.max(0, currentStock + delta);
+    onUpdateProduct({ ...item, stock: nextStock });
+  };
+
+  const totalStock = products.reduce((sum, p) => sum + Number(p.stock ?? 0), 0);
+  const totalSold = products.reduce((sum, p) => sum + Number(p.sold ?? 0), 0);
+  const outOfStockCount = products.filter((p) => Number(p.stock ?? 0) <= 0).length;
+
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
         <div>
           <h3 style={{ fontSize: '1.25rem', fontWeight: '800', color: '#1e293b' }}>
-            Danh Sách Thú Cưng & Sản Phẩm ({products.length})
+            Quản Lý Kho Hàng & Sản Phẩm ({products.length})
           </h3>
           <p style={{ fontSize: '0.85rem', color: '#64748b' }}>
-            Thêm mới, sửa giá, kiểm soát tình trạng sức khỏe xuất chuồng
+            Tổng tồn kho: <strong>{totalStock}</strong> • Đã bán: <strong>{totalSold}</strong> • Hết hàng:{' '}
+            <strong style={{ color: outOfStockCount > 0 ? '#dc2626' : '#10b981' }}>{outOfStockCount}</strong> (Đồng bộ trực tiếp với giỏ hàng & checkout)
           </p>
         </div>
 
@@ -68,7 +90,7 @@ export default function ManageProducts({ products = [], onAddProduct, onDeletePr
           onClick={() => setIsAdding(!isAdding)}
           style={{ padding: '10px 18px', fontSize: '0.9rem' }}
         >
-          {isAdding ? '✕ Đóng Form' : '➕ Thêm Bé Cưng Mới'}
+          {isAdding ? '✕ Đóng Form' : '➕ Thêm Bé Cưng / SP Mới'}
         </button>
       </div>
 
@@ -88,9 +110,9 @@ export default function ManageProducts({ products = [], onAddProduct, onDeletePr
             Nhập Thông Tin Bé Cưng / Sản Phẩm Mới
           </h4>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: '14px', marginBottom: '14px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 0.8fr', gap: '14px', marginBottom: '14px' }}>
             <div>
-              <label className="form-label">Tên giống cún / mèo *</label>
+              <label className="form-label">Tên giống cún / mèo / sản phẩm *</label>
               <input
                 type="text"
                 required
@@ -131,10 +153,23 @@ export default function ManageProducts({ products = [], onAddProduct, onDeletePr
               <input
                 type="number"
                 required
+                min="0"
                 className="form-input"
                 placeholder="VD: 5500000"
                 value={newProduct.price}
                 onChange={(e) => setNewProduct({ ...newProduct, price: e.target.value })}
+              />
+            </div>
+
+            <div>
+              <label className="form-label">Số lượng kho *</label>
+              <input
+                type="number"
+                required
+                min="0"
+                className="form-input"
+                value={newProduct.stock}
+                onChange={(e) => setNewProduct({ ...newProduct, stock: e.target.value })}
               />
             </div>
           </div>
@@ -159,7 +194,7 @@ export default function ManageProducts({ products = [], onAddProduct, onDeletePr
               >
                 <option value="Đực">Đực</option>
                 <option value="Cái">Cái</option>
-                <option value="Không">Không áp dụng</option>
+                <option value="Không áp dụng">Không áp dụng</option>
               </select>
             </div>
             <div>
@@ -188,65 +223,125 @@ export default function ManageProducts({ products = [], onAddProduct, onDeletePr
               <th style={{ padding: '12px 16px' }}>Tên thú cưng / Sản phẩm</th>
               <th style={{ padding: '12px 16px' }}>Phân loại</th>
               <th style={{ padding: '12px 16px' }}>Giá niêm yết</th>
+              <th style={{ padding: '12px 16px' }}>Tồn kho</th>
+              <th style={{ padding: '12px 16px' }}>Đã bán</th>
               <th style={{ padding: '12px 16px' }}>Trạng thái</th>
               <th style={{ padding: '12px 16px', textAlign: 'right' }}>Thao tác</th>
             </tr>
           </thead>
           <tbody>
-            {products.map((item) => (
-              <tr key={item.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                <td style={{ padding: '12px 16px' }}>
-                  <img
-                    src={item.image}
-                    alt={item.name}
-                    style={{ width: '48px', height: '48px', borderRadius: '10px', objectFit: 'cover' }}
-                  />
-                </td>
-                <td style={{ padding: '12px 16px' }}>
-                  <strong style={{ color: '#1e293b' }}>{item.name}</strong>
-                  <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
-                    {item.age || 'Đã kiểm dịch'} • {item.gender || 'Đực'}
-                  </div>
-                </td>
-                <td style={{ padding: '12px 16px' }}>
-                  <span
-                    style={{
-                      background: '#f1f5f9',
-                      padding: '3px 8px',
-                      borderRadius: '6px',
-                      fontSize: '0.78rem',
-                      color: '#475569',
-                      fontWeight: '600',
-                    }}
-                  >
-                    {item.categoryName}
-                  </span>
-                </td>
-                <td style={{ padding: '12px 16px', color: '#ff6b35', fontWeight: '800' }}>
-                  {formatCurrency(item.price)}
-                </td>
-                <td style={{ padding: '12px 16px' }}>
-                  <span style={{ color: '#10b981', fontWeight: '700', fontSize: '0.82rem' }}>
-                    ● Đang mở bán
-                  </span>
-                </td>
-                <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                  <button
-                    onClick={() => onDeleteProduct && onDeleteProduct(item.id)}
-                    style={{
-                      color: '#ef4444',
-                      background: '#fee2e2',
-                      padding: '6px 12px',
-                      borderRadius: '8px',
-                      fontWeight: '700',
-                      fontSize: '0.8rem',
-                    }}
-                  >
-                    Xóa
-                  </button>
-                </td>
-              </tr>
-            ))}
+            {products.map((item) => {
+              const stockQty = Number(item.stock ?? 0);
+              const soldQty = Number(item.sold ?? 0);
+              return (
+                <tr key={item.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                  <td style={{ padding: '12px 16px' }}>
+                    <img
+                      src={item.image}
+                      alt={item.name}
+                      style={{ width: '48px', height: '48px', borderRadius: '10px', objectFit: 'cover' }}
+                    />
+                  </td>
+                  <td style={{ padding: '12px 16px' }}>
+                    <strong style={{ color: '#1e293b' }}>{item.name}</strong>
+                    <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
+                      {item.age || 'Đã kiểm dịch'} • {item.gender || 'Đực'}
+                    </div>
+                  </td>
+                  <td style={{ padding: '12px 16px' }}>
+                    <span
+                      style={{
+                        background: '#f1f5f9',
+                        padding: '3px 8px',
+                        borderRadius: '6px',
+                        fontSize: '0.78rem',
+                        color: '#475569',
+                        fontWeight: '600',
+                      }}
+                    >
+                      {item.categoryName}
+                    </span>
+                  </td>
+                  <td style={{ padding: '12px 16px', color: '#ff6b35', fontWeight: '800' }}>
+                    {formatCurrency(item.price)}
+                  </td>
+                  <td style={{ padding: '12px 16px' }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleAdjustStock(item, -1)}
+                        disabled={stockQty <= 0}
+                        style={{
+                          width: '24px',
+                          height: '24px',
+                          borderRadius: '6px',
+                          border: '1px solid #cbd5e1',
+                          background: '#f8fafc',
+                          cursor: stockQty <= 0 ? 'not-allowed' : 'pointer',
+                          fontWeight: '700',
+                        }}
+                        title="Giảm tồn kho 1"
+                      >
+                        -
+                      </button>
+                      <strong style={{ minWidth: '24px', textAlign: 'center', color: '#1e293b' }}>
+                        {stockQty}
+                      </strong>
+                      <button
+                        type="button"
+                        onClick={() => handleAdjustStock(item, 1)}
+                        style={{
+                          width: '24px',
+                          height: '24px',
+                          borderRadius: '6px',
+                          border: '1px solid #cbd5e1',
+                          background: '#f8fafc',
+                          cursor: 'pointer',
+                          fontWeight: '700',
+                        }}
+                        title="Nhập thêm kho +1"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </td>
+                  <td style={{ padding: '12px 16px', fontWeight: '700', color: '#475569' }}>
+                    {soldQty}
+                  </td>
+                  <td style={{ padding: '12px 16px' }}>
+                    {stockQty <= 0 ? (
+                      <span style={{ color: '#b91c1c', fontWeight: '700', fontSize: '0.82rem' }}>
+                        ✕ Hết hàng
+                      </span>
+                    ) : stockQty <= 3 ? (
+                      <span style={{ color: '#d97706', fontWeight: '700', fontSize: '0.82rem' }}>
+                        ⚠ Sắp hết ({stockQty})
+                      </span>
+                    ) : (
+                      <span style={{ color: '#10b981', fontWeight: '700', fontSize: '0.82rem' }}>
+                        ● Đang mở bán
+                      </span>
+                    )}
+                  </td>
+                  <td style={{ padding: '12px 16px', textAlign: 'right' }}>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteProduct && onDeleteProduct(item.id)}
+                      style={{
+                        color: '#ef4444',
+                        background: '#fee2e2',
+                        padding: '6px 12px',
+                        borderRadius: '8px',
+                        fontWeight: '700',
+                        fontSize: '0.8rem',
+                      }}
+                    >
+                      Xóa
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

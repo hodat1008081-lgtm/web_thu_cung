@@ -358,6 +358,55 @@ export default function TrackingTimeline({ initialOrderId = 'PET-2026-8899', ord
               <span style={{ fontSize: '0.88rem', color: '#475569' }}>{currentOrder.deliveryAddress}</span>
             </div>
 
+            <div style={{ marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <div>
+                <span style={{ fontSize: '0.82rem', color: '#94a3b8', display: 'block' }}>Hình thức thanh toán:</span>
+                <strong style={{ fontSize: '0.88rem', color: '#1e293b' }}>
+                  {currentOrder.paymentMethod || 'Thanh toán khi nhận hàng (COD)'}
+                </strong>
+                {currentOrder.paymentRef && (
+                  <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                    Nội dung CK: <code>{currentOrder.paymentRef}</code>
+                  </div>
+                )}
+              </div>
+              <span
+                style={{
+                  fontSize: '0.75rem',
+                  fontWeight: '700',
+                  padding: '3px 10px',
+                  borderRadius: '999px',
+                  background:
+                    currentOrder.paymentStatus === 'paid'
+                      ? '#dcfce7'
+                      : currentOrder.paymentStatus === 'paid_pending_verify'
+                      ? '#dbeafe'
+                      : '#fef3c7',
+                  color:
+                    currentOrder.paymentStatus === 'paid'
+                      ? '#15803d'
+                      : currentOrder.paymentStatus === 'paid_pending_verify'
+                      ? '#1d4ed8'
+                      : '#b45309',
+                }}
+              >
+                {currentOrder.paymentStatus === 'paid'
+                  ? '✓ Đã thanh toán'
+                  : currentOrder.paymentStatus === 'paid_pending_verify'
+                  ? '⏳ Đã CK (Chờ đối soát)'
+                  : currentOrder.paymentStatus === 'awaiting_payment'
+                  ? 'Chờ quét QR thanh toán'
+                  : 'Thanh toán khi nhận (COD)'}
+              </span>
+            </div>
+
+            {currentOrder.discountAmount > 0 && (
+              <div style={{ marginBottom: '8px', display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', color: '#16a34a' }}>
+                <span>Ưu đãi Voucher {currentOrder.voucherCode ? `(${currentOrder.voucherCode})` : ''}:</span>
+                <strong>- {formatCurrency(currentOrder.discountAmount)}</strong>
+              </div>
+            )}
+
             <div style={{ marginBottom: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px dashed #fed7aa', paddingTop: '10px' }}>
               <span style={{ fontSize: '0.88rem', color: '#64748b' }}>Tổng thanh toán:</span>
               <strong style={{ fontSize: '1.15rem', color: '#ff6b35' }}>

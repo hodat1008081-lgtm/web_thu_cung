@@ -36,6 +36,7 @@ export default function Register({ onRegisterSuccess, onSwitchToLogin, onClose }
       phone: phone.trim(),
       password,
       role: 'user', // Mặc định role: "user" theo yêu cầu 1
+      status: 'active',
       createdAt: new Date().toLocaleDateString('vi-VN'),
     };
 

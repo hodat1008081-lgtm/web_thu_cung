@@ -24,6 +24,7 @@ import Footer from './components/Footer/Footer';
 // 3. Phân hệ Auth (Trâm)
 import Login from './pages/Auth/Login';
 import Register from './pages/Auth/Register';
+import AccountModal from './pages/Auth/AccountModal';
 
 // 4. Phân hệ Products (San San)
 import ProductList from './pages/Products/ProductList';
@@ -58,8 +59,28 @@ export default function App() {
   // Điều hướng chính: 'home' | 'product-detail' | 'checkout' | 'tracking' | 'admin' | 'virtual-pet' | 'size-advisor' | 'recommender'
   const [currentTab, setCurrentTab] = useState('home');
 
-  // Danh sách sản phẩm quản lý trong state (để admin có thể thêm/xóa)
-  const [products, setProducts] = useState(INITIAL_PRODUCTS);
+  // Danh sách sản phẩm quản lý trong state (đồng bộ localStorage & tồn kho giữa Store và Admin)
+  const [products, setProducts] = useState(() => {
+    try {
+      const saved = localStorage.getItem('petcare_products');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map((p) => {
+            const fallback = INITIAL_PRODUCTS.find((ip) => ip.id === p.id);
+            return {
+              ...p,
+              stock: p.stock !== undefined ? p.stock : (fallback?.stock ?? 10),
+              sold: p.sold !== undefined ? p.sold : (fallback?.sold ?? 0),
+            };
+          });
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    }
+    return INITIAL_PRODUCTS;
+  });
   const [selectedProduct, setSelectedProduct] = useState(null);
 
   // Tìm kiếm và lọc
@@ -123,6 +144,14 @@ export default function App() {
   // Đồng bộ localStorage
   useEffect(() => {
     try {
+      localStorage.setItem('petcare_products', JSON.stringify(products));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [products]);
+
+  useEffect(() => {
+    try {
       localStorage.setItem('petcare_users', JSON.stringify(users));
     } catch (e) {
       console.error(e);
@@ -160,6 +189,7 @@ export default function App() {
   // Modals
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
+  const [isAccountOpen, setIsAccountOpen] = useState(false);
   const [isServiceModalOpen, setIsServiceModalOpen] = useState(false);
 
   // Thông tin checkout (Hiển)
@@ -196,27 +226,78 @@ export default function App() {
     }, 3000);
   };
 
-  // Thêm vào giỏ hàng
+  // Đồng bộ tồn kho & lượt bán khi đặt đơn / hủy đơn (deltaDirection = -1 khi trừ kho, +1 khi hoàn kho)
+  const adjustProductsInventory = (productList, items = [], deltaDirection = -1) => {
+    const qtyById = new Map();
+    items.forEach((item) => {
+      const qty = Number(item.quantity || 1);
+      qtyById.set(item.id, (qtyById.get(item.id) || 0) + qty);
+    });
+
+    return productList.map((prod) => {
+      const qty = qtyById.get(prod.id);
+      if (!qty) return prod;
+      const currentStock = Number(prod.stock ?? 0);
+      const currentSold = Number(prod.sold ?? 0);
+      if (deltaDirection < 0) {
+        return {
+          ...prod,
+          stock: Math.max(0, currentStock - qty),
+          sold: currentSold + qty,
+        };
+      }
+      return {
+        ...prod,
+        stock: currentStock + qty,
+        sold: Math.max(0, currentSold - qty),
+      };
+    });
+  };
+
+  // Thêm vào giỏ hàng (Kiểm tra tồn kho đồng bộ)
   const handleAddToCart = (product) => {
+    const liveProduct = products.find((p) => p.id === product.id) || product;
+    const availableStock = liveProduct.stock !== undefined ? Number(liveProduct.stock) : Infinity;
+
+    if (availableStock <= 0) {
+      showToast(`⚠️ "${product.name}" hiện đã hết hàng trong kho!`);
+      return;
+    }
+
+    const existingInCart = cartItems.find((item) => item.id === product.id);
+    const addQty = product.quantity || 1;
+    const nextQty = (existingInCart?.quantity || 0) + addQty;
+    if (nextQty > availableStock) {
+      showToast(`⚠️ Kho chỉ còn ${availableStock} "${product.name}"!`);
+      return;
+    }
+
     setCartItems((prev) => {
       const existing = prev.find((item) => item.id === product.id);
       if (existing) {
         return prev.map((item) =>
-          item.id === product.id ? { ...item, quantity: item.quantity + (product.quantity || 1) } : item
+          item.id === product.id ? { ...item, quantity: item.quantity + addQty } : item
         );
       }
-      return [...prev, { ...product, quantity: product.quantity || 1 }];
+      return [...prev, { ...liveProduct, ...product, quantity: addQty }];
     });
     showToast(`🐾 Đã thêm "${product.name}" vào giỏ hàng!`);
   };
 
   // Cập nhật số lượng giỏ hàng
   const handleUpdateQty = (id, delta) => {
+    const liveProduct = products.find((p) => p.id === id);
+    const availableStock = liveProduct?.stock !== undefined ? Number(liveProduct.stock) : Infinity;
+
     setCartItems((prev) =>
       prev
         .map((item) => {
           if (item.id === id) {
             const nextQty = item.quantity + delta;
+            if (delta > 0 && nextQty > availableStock) {
+              showToast(`⚠️ Kho chỉ còn tối đa ${availableStock} sản phẩm!`);
+              return item;
+            }
             return nextQty > 0 ? { ...item, quantity: nextQty } : null;
           }
           return item;
@@ -267,16 +348,34 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Xác nhận đặt hàng từ PaymentMethods (Yêu cầu 2: Lưu đầy đủ thông tin, trạng thái "Chờ xác nhận")
+  // Xác nhận đặt hàng từ PaymentMethods (Đồng bộ đơn hàng + trừ tồn kho + gắn tài khoản khách hàng)
   const handleConfirmOrder = (orderData) => {
     const orderId = orderData.id || orderData.orderId || `PET-${Date.now().toString().slice(-6)}`;
     const newOrder = {
       ...orderData,
       id: orderId,
-      status: 'pending', // Mặc định Trạng thái: "Chờ xác nhận" theo yêu cầu 2
+      userId: orderData.userId || currentUser?.id || null,
+      customerEmail: orderData.customerEmail || currentUser?.email || '',
+      status: 'pending',
     };
 
     setOrders((prev) => [newOrder, ...prev]);
+    setProducts((prev) => adjustProductsInventory(prev, newOrder.items, -1));
+
+    // Đồng bộ SĐT / địa chỉ mới vào hồ sơ tài khoản khách nếu đang đăng nhập
+    if (currentUser) {
+      const nextPhone = currentUser.phone || orderData.phone || '';
+      const nextAddress = currentUser.address || orderData.customer?.address || '';
+      setCurrentUser((prev) => (prev ? { ...prev, phone: nextPhone, address: nextAddress } : prev));
+      setUsers((prev) =>
+        prev.map((u) =>
+          (currentUser.id && u.id === currentUser.id) || u.email === currentUser.email
+            ? { ...u, phone: u.phone || nextPhone, address: u.address || nextAddress }
+            : u
+        )
+      );
+    }
+
     setCurrentOrderTrackingId(orderId);
     setCartItems([]);
     showToast(`🎉 Đặt hàng thành công! Mã đơn: ${orderId} (Trạng thái: Chờ xác nhận)`);
@@ -284,10 +383,27 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Admin cập nhật trạng thái đơn hàng (Yêu cầu 2: Đồng bộ trực tiếp với khách)
+  // Admin cập nhật trạng thái đơn hàng (Đồng bộ hoàn kho khi hủy / trừ kho khi khôi phục & doanh số)
   const handleUpdateOrderStatus = (orderId, newStatus) => {
+    const targetOrder = orders.find((o) => o.id === orderId);
+    if (targetOrder && targetOrder.status !== newStatus) {
+      if (targetOrder.status !== 'cancelled' && newStatus === 'cancelled') {
+        setProducts((prev) => adjustProductsInventory(prev, targetOrder.items, +1));
+      } else if (targetOrder.status === 'cancelled' && newStatus !== 'cancelled') {
+        setProducts((prev) => adjustProductsInventory(prev, targetOrder.items, -1));
+      }
+    }
+
     setOrders((prev) =>
-      prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
+      prev.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              status: newStatus,
+              paymentStatus: newStatus === 'completed' ? 'paid' : o.paymentStatus,
+            }
+          : o
+      )
     );
 
     const statusLabels = {
@@ -297,6 +413,14 @@ export default function App() {
       cancelled: 'Đã hủy',
     };
     showToast(`✅ Quản trị viên: Đơn ${orderId} đã chuyển sang "${statusLabels[newStatus] || newStatus}"`);
+  };
+
+  // Admin xác nhận đã nhận tiền chuyển khoản QR / MoMo
+  const handleVerifyOrderPayment = (orderId) => {
+    setOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? { ...o, paymentStatus: 'paid' } : o))
+    );
+    showToast(`💳 Đã xác nhận thanh toán cho đơn ${orderId}.`);
   };
 
   // Đăng xuất tài khoản
@@ -364,10 +488,18 @@ export default function App() {
     showToast(`🎁 Đã đổi thành công Voucher 50.000₫! Áp dụng cho lần mua sắm tiếp theo.`);
   };
 
-  // Thêm/Xóa sản phẩm trong Admin (Đạt)
+  // Thêm/Sửa/Xóa sản phẩm trong Admin (Đạt)
   const handleAddProductAdmin = (newProd) => {
     setProducts((prev) => [newProd, ...prev]);
     showToast(`✅ Quản trị viên: Đã thêm mới "${newProd.name}" vào cửa hàng.`);
+  };
+
+  const handleUpdateProductAdmin = (updatedProd) => {
+    setProducts((prev) => prev.map((p) => (p.id === updatedProd.id ? updatedProd : p)));
+    if (selectedProduct?.id === updatedProd.id) {
+      setSelectedProduct(updatedProd);
+    }
+    showToast(`📦 Đã cập nhật kho hàng "${updatedProd.name}" (Còn ${updatedProd.stock ?? 0}).`);
   };
 
   const handleDeleteProductAdmin = (id) => {
@@ -375,6 +507,42 @@ export default function App() {
       setProducts((prev) => prev.filter((p) => p.id !== id));
       showToast('Đã xóa sản phẩm thành công.');
     }
+  };
+
+  // Admin khóa / mở khóa tài khoản khách hàng
+  const handleToggleUserLock = (userId) => {
+    setUsers((prev) =>
+      prev.map((u) => {
+        if (u.id !== userId) return u;
+        const nextStatus = u.status === 'locked' ? 'active' : 'locked';
+        showToast(
+          nextStatus === 'locked'
+            ? `🔒 Đã khóa tài khoản "${u.name}".`
+            : `🔓 Đã mở khóa tài khoản "${u.name}".`
+        );
+        return { ...u, status: nextStatus };
+      })
+    );
+  };
+
+  // Khách hàng cập nhật thông tin tài khoản & đồng bộ vào Checkout
+  const handleUpdateProfile = (profilePatch) => {
+    if (!currentUser) return;
+    const updatedUser = { ...currentUser, ...profilePatch };
+    setCurrentUser(updatedUser);
+    setUsers((prev) =>
+      prev.map((u) =>
+        (currentUser.id && u.id === currentUser.id) || u.email === currentUser.email
+          ? { ...u, ...profilePatch }
+          : u
+      )
+    );
+    setCustomerInfo((prev) => ({
+      ...prev,
+      phone: profilePatch.phone || prev.phone,
+      address: profilePatch.address || prev.address,
+    }));
+    showToast('✓ Đã cập nhật hồ sơ tài khoản.');
   };
 
   // Hàm đặt lại toàn bộ tìm kiếm & bộ lọc (Vân)
@@ -452,6 +620,7 @@ export default function App() {
           setAuthMode('login');
           setIsAuthOpen(true);
         }}
+        onOpenAccount={() => setIsAccountOpen(true)}
         activeCategory={activeCategory}
         setActiveCategory={setActiveCategory}
         onOpenServiceModal={() => setIsServiceModalOpen(true)}
@@ -712,7 +881,7 @@ export default function App() {
       {/* VIEW 2: CHI TIẾT SẢN PHẨM (San San) */}
       {currentTab === 'product-detail' && (
         <ProductDetail
-          product={selectedProduct}
+          product={products.find((p) => p.id === selectedProduct?.id) || selectedProduct}
           onBack={() => setCurrentTab('home')}
           onAddToCart={handleAddToCart}
           onBuyNow={handleBuyNow}
@@ -754,6 +923,7 @@ export default function App() {
               <PaymentMethods
                 cartItems={cartItems}
                 customerInfo={customerInfo}
+                currentUser={currentUser}
                 onConfirmOrder={handleConfirmOrder}
                 onBackToForm={() => setCheckoutStep(1)}
               />
@@ -778,8 +948,11 @@ export default function App() {
             orders={orders}
             users={users}
             onUpdateOrderStatus={handleUpdateOrderStatus}
+            onVerifyPayment={handleVerifyOrderPayment}
             onAddProduct={handleAddProductAdmin}
+            onUpdateProduct={handleUpdateProductAdmin}
             onDeleteProduct={handleDeleteProductAdmin}
+            onToggleUserLock={handleToggleUserLock}
             onBackToStore={() => setCurrentTab('home')}
           />
         ) : (
@@ -867,11 +1040,33 @@ export default function App() {
             <Login
               users={users}
               onLoginSuccess={(user) => {
-                setCurrentUser(user);
+                const existingUser = users.find(
+                  (u) =>
+                    (u.email && user.email && u.email.toLowerCase() === user.email.toLowerCase()) ||
+                    (u.id && user.id && u.id === user.id)
+                );
+                const syncedUser = existingUser || {
+                  ...user,
+                  id: user.id || `USR-${Date.now()}`,
+                  status: user.status || 'active',
+                  createdAt: new Date().toLocaleDateString('vi-VN'),
+                };
+
+                if (!existingUser && syncedUser.role !== 'admin') {
+                  setUsers((prev) => [syncedUser, ...prev]);
+                }
+
+                setCurrentUser(syncedUser);
+                setCustomerInfo((prev) => ({
+                  ...prev,
+                  fullName: prev.fullName || syncedUser.name || '',
+                  phone: prev.phone || syncedUser.phone || '',
+                  address: prev.address || syncedUser.address || '',
+                }));
                 setIsAuthOpen(false);
                 showToast(
-                  `🎉 Xin chào, ${user.name}! Đăng nhập thành công (${
-                    user.role === 'admin' ? '👑 Quản Trị Viên' : 'Khách Hàng'
+                  `🎉 Xin chào, ${syncedUser.name}! Đăng nhập thành công (${
+                    syncedUser.role === 'admin' ? '👑 Quản Trị Viên' : 'Khách Hàng'
                   }).`
                 );
               }}
@@ -884,6 +1079,11 @@ export default function App() {
                 // Yêu cầu 1: Lưu tài khoản mới đăng ký với role: "user"
                 setUsers((prev) => [newUser, ...prev]);
                 setCurrentUser(newUser);
+                setCustomerInfo((prev) => ({
+                  ...prev,
+                  fullName: prev.fullName || newUser.name || '',
+                  phone: prev.phone || newUser.phone || '',
+                }));
                 setIsAuthOpen(false);
                 showToast(
                   `🎉 Chúc mừng ${newUser.name} đã đăng ký tài khoản thành công với vai trò: Khách Hàng (User)!`
@@ -895,6 +1095,22 @@ export default function App() {
           )}
         </div>
       )}
+
+      {/* Modal Tài khoản Khách hàng & Lịch sử đơn hàng */}
+      <AccountModal
+        key={currentUser?.id || currentUser?.email || 'guest'}
+        isOpen={isAccountOpen}
+        onClose={() => setIsAccountOpen(false)}
+        currentUser={currentUser}
+        orders={orders}
+        virtualPetPoints={virtualPet.points}
+        onUpdateProfile={handleUpdateProfile}
+        onTrackOrder={(orderId) => {
+          setCurrentOrderTrackingId(orderId);
+          setCurrentTab('tracking');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
 
       {/* Modal Đặt lịch Spa & Dịch vụ */}
       {isServiceModalOpen && (

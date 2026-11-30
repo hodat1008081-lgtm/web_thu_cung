@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { formatCurrency } from '../../data/products';
 
-export default function ManageOrders({ orders = [], onUpdateOrderStatus }) {
+export default function ManageOrders({ orders = [], onUpdateOrderStatus, onVerifyPayment }) {
   const [filterStatus, setFilterStatus] = useState('all'); // 'all' | 'pending' | 'shipping' | 'completed' | 'cancelled'
   const [searchKeyword, setSearchKeyword] = useState('');
 
@@ -195,13 +195,30 @@ export default function ManageOrders({ orders = [], onUpdateOrderStatus }) {
                     {/* Tổng tiền */}
                     <td style={{ padding: '14px 16px', fontWeight: '800', color: '#1e293b' }}>
                       {formatCurrency(total)}
+                      {o.discountAmount > 0 && (
+                        <div style={{ fontSize: '0.72rem', color: '#16a34a', fontWeight: '600' }}>
+                          -{formatCurrency(o.discountAmount)} ({o.voucherCode || 'Voucher'})
+                        </div>
+                      )}
                     </td>
 
                     {/* Phương thức thanh toán */}
                     <td style={{ padding: '14px 16px' }}>
-                      <span style={{ fontSize: '0.78rem', background: '#f1f5f9', padding: '3px 8px', borderRadius: '6px', color: '#475569', fontWeight: '600' }}>
+                      <span style={{ fontSize: '0.78rem', background: '#f1f5f9', padding: '3px 8px', borderRadius: '6px', color: '#475569', fontWeight: '600', display: 'inline-block' }}>
                         {o.paymentMethod || 'COD'}
                       </span>
+                      <div style={{ marginTop: '4px', fontSize: '0.72rem', fontWeight: '700', color: o.paymentStatus === 'paid' ? '#15803d' : o.paymentStatus === 'paid_pending_verify' ? '#1d4ed8' : '#b45309' }}>
+                        {o.paymentStatus === 'paid'
+                          ? '✓ Đã thanh toán'
+                          : o.paymentStatus === 'paid_pending_verify'
+                          ? '⏳ Khách báo đã CK'
+                          : o.paymentStatus === 'awaiting_payment'
+                          ? 'Chờ quét QR'
+                          : 'Thu tiền COD'}
+                      </div>
+                      {o.paymentRef && (
+                        <div style={{ fontSize: '0.7rem', color: '#64748b' }}>CK: {o.paymentRef}</div>
+                      )}
                     </td>
 
                     {/* Trạng thái đơn */}
@@ -231,6 +248,29 @@ export default function ManageOrders({ orders = [], onUpdateOrderStatus }) {
                     {/* Nút thao tác nhanh của Admin */}
                     <td style={{ padding: '14px 16px', textAlign: 'center' }}>
                       <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                        {onVerifyPayment &&
+                          (o.paymentMethodId === 'qr' || o.paymentMethodId === 'momo') &&
+                          o.paymentStatus !== 'paid' &&
+                          o.status !== 'cancelled' && (
+                            <button
+                              type="button"
+                              onClick={() => onVerifyPayment(o.id)}
+                              style={{
+                                padding: '5px 8px',
+                                fontSize: '0.74rem',
+                                borderRadius: '8px',
+                                background: '#dbeafe',
+                                color: '#1d4ed8',
+                                border: '1px solid #93c5fd',
+                                cursor: 'pointer',
+                                fontWeight: '700',
+                              }}
+                              title="Xác nhận đã nhận tiền chuyển khoản QR/MoMo"
+                            >
+                              💳 Duyệt tiền
+                            </button>
+                          )}
+
                         {/* Nút thao tác nhanh theo từng trạng thái */}
                         {o.status === 'pending' && (
                           <>

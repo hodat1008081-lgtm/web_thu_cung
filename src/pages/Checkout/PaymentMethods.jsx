@@ -1,78 +1,97 @@
 // src/pages/Checkout/PaymentMethods.jsx
-// Nhiệm vụ: Hiển - Tích hợp các cổng thanh toán & xác nhận đặt hàng
-import { useState } from 'react';
+// Nhiệm vụ: Hiển - Tích hợp các cổng thanh toán, QR động tự động điền số tiền & xác nhận đặt hàng
+import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import { formatCurrency } from '../../data/products';
+import { buildDynamicVietQr } from '../../utils/vietqr';
 
 // ========================================================
-// CẤU HÌNH THANH TOÁN ĐIỆN TỬ
-// Dán đường dẫn hình ảnh mã QR trong máy của bạn vào `qrImage` bên dưới.
-// Gợi ý: Chép ảnh QR vào thư mục `public/image/` rồi điền `/image/ten-anh-qr.png`
-// (hoặc import ảnh từ `src/assets/` rồi gán biến vào `qrImage`).
+// CẤU HÌNH THANH TOÁN ĐIỆN TỬ (VIETQR ĐỘNG TỰ ĐIỀN SỐ TIỀN)
+// Có thể thay `baseQrPayload` hoặc `bankBin` + `accountNo` để đổi tài khoản nhận tiền.
+// `qrImage` dùng làm ảnh dự phòng nếu trình duyệt không tạo được QR động.
 // ========================================================
 const ELECTRONIC_PAYMENT_CONFIG = {
   qr: {
-    accountName: 'LE MINH HIEN', // Tên chủ tài khoản ngân hàng
-    qrImage: '/image/qr-ngan-hang.png', // <-- Dán địa chỉ hình ảnh mã QR ngân hàng tại đây
+    accountName: 'LE MINH HIEN',
+    bankName: 'Techcombank',
+    bankBin: '970407',
+    accountNo: '19077033933014',
+    baseQrPayload:
+      '00020101021138580010A000000727012800069704070114190770339330140208QRIBFTTA5204601153037045802VN5903TCB6005Hanoi63048491',
+    qrImage: '/image/qr-ngan-hang.png',
     panelBg: '#f8fafc',
-    panelBorder: '#e2e8f0',
+    panelBorder: '1px solid #e2e8f0',
     imageBorder: '1px solid #cbd5e1',
     accentColor: '#1e293b',
   },
   momo: {
-    accountName: 'LE MINH HIEN', // Tên chủ tài khoản Ví MoMo
-    qrImage: '/image/qr-momo.png', // <-- Dán địa chỉ hình ảnh mã QR MoMo tại đây
+    accountName: 'LE MINH HIEN',
+    bankName: 'Ví MoMo (VietQR)',
+    bankBin: '971025',
+    accountNo: 'MOMOW2W3842607',
+    baseQrPayload:
+      '00020101021138630010A000000727013300069710250119PSP26311184000001190208QRIBFTTA53037045802VN62440514MOMOW2W38426070622Bh9XJlgON2YP2RZyRTqbTQ6304DBE2',
+    qrImage: '/image/qr-momo.png',
     panelBg: '#fff5f7',
-    panelBorder: '#fbcfe8',
+    panelBorder: '1px solid #fbcfe8',
     imageBorder: '2px solid #d82d8b',
     accentColor: '#a50064',
   },
 };
 
+const AVAILABLE_VOUCHERS = [
+  {
+    code: 'PETJOY10',
+    label: 'Giảm 10%',
+    desc: 'Giảm 10% giá trị đơn hàng (Tối đa 250.000đ)',
+    type: 'percent',
+    value: 10,
+    max: 250000,
+  },
+  {
+    code: 'FREESHIP',
+    label: 'Free Ship',
+    desc: 'Miễn phí vận chuyển xe điều hòa toàn quốc',
+    type: 'shipping',
+  },
+  {
+    code: 'CHAOBANMOI',
+    label: 'Giảm 50K',
+    desc: 'Giảm ngay 50.000đ cho ba mẹ đón bé đầu tiên',
+    type: 'fixed',
+    value: 50000,
+  },
+];
+
 export default function PaymentMethods({
   cartItems = [],
   customerInfo = {},
+  currentUser = null,
   onConfirmOrder,
   onBackToForm,
 }) {
   const [selectedMethod, setSelectedMethod] = useState('cod');
   const [isProcessing, setIsProcessing] = useState(false);
   const [qrLoadErrors, setQrLoadErrors] = useState({});
+  const [dynamicQrUrls, setDynamicQrUrls] = useState({});
+  const [copiedField, setCopiedField] = useState(null);
+  const [hasConfirmedTransfer, setHasConfirmedTransfer] = useState(false);
+
+  // Mã đơn dự kiến cố định trong phiên thanh toán để gắn vào nội dung QR
+  const [orderDraftCode] = useState(
+    () => `PET-${Date.now().toString().slice(-6)}`
+  );
 
   // Quản lý voucher / mã giảm giá
   const [voucherInput, setVoucherInput] = useState('');
   const [appliedVoucher, setAppliedVoucher] = useState(null);
   const [voucherMessage, setVoucherMessage] = useState(null);
 
-  // Danh sách voucher có sẵn trong hệ thống
-  const AVAILABLE_VOUCHERS = [
-    {
-      code: 'PETJOY10',
-      label: 'Giảm 10%',
-      desc: 'Giảm 10% giá trị đơn hàng (Tối đa 250.000đ)',
-      type: 'percent',
-      value: 10,
-      max: 250000,
-    },
-    {
-      code: 'FREESHIP',
-      label: 'Free Ship',
-      desc: 'Miễn phí vận chuyển xe điều hòa toàn quốc',
-      type: 'shipping',
-    },
-    {
-      code: 'CHAOBANMOI',
-      label: 'Giảm 50K',
-      desc: 'Giảm ngay 50.000đ cho ba mẹ đón bé đầu tiên',
-      type: 'fixed',
-      value: 50000,
-    },
-  ];
-
   // Tính toán chi phí
-  const totalPrice = cartItems.reduce((acc, item) => acc + item.price * item.quantity, 0);
+  const totalItemsCount = cartItems.reduce((acc, item) => acc + (item.quantity || 1), 0);
+  const totalPrice = cartItems.reduce((acc, item) => acc + item.price * (item.quantity || 1), 0);
   const rawShippingFee = totalPrice >= 500000 ? 0 : 50000;
 
-  // Tính giảm giá từ voucher
   let discountAmount = 0;
   let finalShippingFee = rawShippingFee;
 
@@ -81,13 +100,21 @@ export default function PaymentMethods({
       discountAmount = rawShippingFee;
       finalShippingFee = 0;
     } else if (appliedVoucher.type === 'percent') {
-      discountAmount = Math.min(Math.round(totalPrice * (appliedVoucher.value / 100)), appliedVoucher.max || Infinity);
+      discountAmount = Math.min(
+        Math.round(totalPrice * (appliedVoucher.value / 100)),
+        appliedVoucher.max || Infinity
+      );
     } else if (appliedVoucher.type === 'fixed') {
       discountAmount = Math.min(appliedVoucher.value, totalPrice);
     }
   }
 
-  const finalTotal = Math.max(0, totalPrice + finalShippingFee - (appliedVoucher?.type === 'shipping' ? 0 : discountAmount));
+  const finalTotal = Math.max(
+    0,
+    totalPrice + finalShippingFee - (appliedVoucher?.type === 'shipping' ? 0 : discountAmount)
+  );
+
+  const transferNote = `PETCARE ${orderDraftCode}`;
 
   const paymentOptions = [
     {
@@ -100,15 +127,74 @@ export default function PaymentMethods({
       id: 'qr',
       icon: '🏦',
       title: 'Chuyển khoản QR Ngân hàng',
-      description: 'Quét mã QR ngân hàng để thanh toán nhanh chóng.',
+      description: 'Quét mã VietQR — Tự động điền chính xác số tiền & nội dung đơn hàng.',
     },
     {
       id: 'momo',
       icon: '👛',
       title: 'Ví Điện Tử MoMo',
-      description: 'Quét mã QR ví điện tử MoMo để thanh toán.',
+      description: 'Quét mã QR MoMo (VietQR) — Tự động điền chính xác số tiền thanh toán.',
     },
   ];
+
+  // Tạo lại mã QR động mỗi khi số tiền thanh toán hoặc phương thức thay đổi
+  useEffect(() => {
+    let isCancelled = false;
+
+    const generateAllQr = async () => {
+      const entries = Object.entries(ELECTRONIC_PAYMENT_CONFIG);
+      const nextUrls = {};
+
+      for (const [methodId, cfg] of entries) {
+        const payload = buildDynamicVietQr({
+          basePayload: cfg.baseQrPayload,
+          bankBin: cfg.bankBin,
+          accountNo: cfg.accountNo,
+          amount: finalTotal,
+          description: transferNote,
+        });
+
+        if (!payload) continue;
+
+        try {
+          const dataUrl = await QRCode.toDataURL(payload, {
+            width: 240,
+            margin: 1,
+            errorCorrectionLevel: 'M',
+            color: {
+              dark: '#0f172a',
+              light: '#ffffff',
+            },
+          });
+          nextUrls[methodId] = dataUrl;
+        } catch (err) {
+          console.error(`Lỗi tạo QR động cho ${methodId}:`, err);
+        }
+      }
+
+      if (!isCancelled) {
+        setDynamicQrUrls(nextUrls);
+        setQrLoadErrors({});
+      }
+    };
+
+    generateAllQr();
+    return () => {
+      isCancelled = true;
+    };
+  }, [finalTotal, transferNote]);
+
+  const handleCopyText = async (fieldKey, text) => {
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(String(text));
+        setCopiedField(fieldKey);
+        setTimeout(() => setCopiedField(null), 1800);
+      }
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn clipboard
+    }
+  };
 
   // Xử lý áp dụng mã giảm giá
   const handleApplyVoucher = (codeToApply) => {
@@ -145,14 +231,22 @@ export default function PaymentMethods({
 
     setTimeout(() => {
       setIsProcessing(false);
-      const orderCode = `PET-${Date.now().toString().slice(-6)}`;
       const selectedOption = paymentOptions.find((o) => o.id === selectedMethod);
+      const isElectronic = selectedMethod === 'qr' || selectedMethod === 'momo';
+      const paymentStatus = !isElectronic
+        ? 'pending_cod'
+        : hasConfirmedTransfer
+        ? 'paid_pending_verify'
+        : 'awaiting_payment';
+
       const orderData = {
-        id: orderCode,
-        orderId: orderCode,
-        createdAt: new Date().toLocaleTimeString('vi-VN') + ' ' + new Date().toLocaleDateString('vi-VN'),
-        customerName: customerInfo.fullName || 'Khách hàng PetCare',
-        phone: customerInfo.phone || '0988 xxx xxx',
+        id: orderDraftCode,
+        orderId: orderDraftCode,
+        userId: currentUser?.id || null,
+        customerEmail: currentUser?.email || customerInfo.email || '',
+        createdAt: `${new Date().toLocaleTimeString('vi-VN')} ${new Date().toLocaleDateString('vi-VN')}`,
+        customerName: customerInfo.fullName || currentUser?.name || 'Khách hàng PetCare',
+        phone: customerInfo.phone || currentUser?.phone || '0988 xxx xxx',
         deliveryAddress: customerInfo.address
           ? `${customerInfo.address}${customerInfo.city ? `, ${customerInfo.city}` : ''}`
           : 'Địa chỉ nhận hàng',
@@ -160,16 +254,16 @@ export default function PaymentMethods({
         customer: customerInfo,
         items: cartItems,
         petName: cartItems.map((item) => item.name).join(', '),
+        subtotal: totalPrice,
+        shippingFee: finalShippingFee,
+        discountAmount,
+        voucherCode: appliedVoucher ? appliedVoucher.code : null,
         totalAmount: finalTotal,
         totalPrice: finalTotal,
-        discountAmount: discountAmount,
-        voucherCode: appliedVoucher ? appliedVoucher.code : null,
-        paymentMethod: selectedOption?.title || 'COD Tiền mặt',
+        paymentMethod: selectedOption?.title || 'Thanh toán khi nhận hàng (COD)',
         paymentMethodId: selectedMethod,
-<<<<<<< Updated upstream
-        cardDetails: selectedMethod === 'card' ? { ...cardInfo, cvv: '***' } : null,
-=======
->>>>>>> Stashed changes
+        paymentStatus,
+        paymentRef: isElectronic ? transferNote : null,
         status: 'pending',
       };
 
@@ -248,6 +342,23 @@ export default function PaymentMethods({
           border-color: #ff6b35;
         }
 
+        .pm-copy-btn {
+          background: #ffffff;
+          border: 1px solid #cbd5e1;
+          color: #334155;
+          border-radius: 6px;
+          padding: 2px 8px;
+          font-size: 0.72rem;
+          font-weight: 700;
+          cursor: pointer;
+          transition: all 0.15s;
+        }
+
+        .pm-copy-btn:hover {
+          border-color: #ff6b35;
+          color: #ff6b35;
+        }
+
         .pm-spinner {
           display: inline-block;
           width: 20px;
@@ -303,13 +414,19 @@ export default function PaymentMethods({
             <div
               key={opt.id}
               className={`pm-method-item ${isSelected ? 'selected' : ''}`}
-              onClick={() => setSelectedMethod(opt.id)}
+              onClick={() => {
+                setSelectedMethod(opt.id);
+                setHasConfirmedTransfer(false);
+              }}
             >
               <input
                 type="radio"
                 name="payment"
                 checked={isSelected}
-                onChange={() => setSelectedMethod(opt.id)}
+                onChange={() => {
+                  setSelectedMethod(opt.id);
+                  setHasConfirmedTransfer(false);
+                }}
                 style={{ accentColor: '#ff6b35', transform: 'scale(1.2)', marginTop: '4px' }}
               />
               <span style={{ fontSize: '1.6rem', lineHeight: '1' }}>{opt.icon}</span>
@@ -342,16 +459,18 @@ export default function PaymentMethods({
                 )}
 
                 {/* ========================================================
-                    CHI TIẾT: THANH TOÁN ĐIỆN TỬ (NGÂN HÀNG QR / VÍ MOMO)
-                    Chỉ hiển thị Tên chủ tài khoản & Hình ảnh mã QR từ máy
+                    CHI TIẾT: THANH TOÁN ĐIỆN TỬ (QR ĐỘNG TỰ ĐIỀN SỐ TIỀN)
                    ======================================================== */}
                 {isSelected && ELECTRONIC_PAYMENT_CONFIG[opt.id] && (() => {
                   const electronicConfig = ELECTRONIC_PAYMENT_CONFIG[opt.id];
-                  const hasQrImage = Boolean(electronicConfig.qrImage) && !qrLoadErrors[opt.id];
+                  const dynamicQrUrl = dynamicQrUrls[opt.id];
+                  const activeQrSrc = dynamicQrUrl || electronicConfig.qrImage;
+                  const hasQrImage = Boolean(activeQrSrc) && !qrLoadErrors[opt.id];
 
                   return (
                     <div
                       className="pm-detail-panel"
+                      onClick={(e) => e.stopPropagation()}
                       style={{
                         background: electronicConfig.panelBg,
                         border: electronicConfig.panelBorder,
@@ -360,27 +479,43 @@ export default function PaymentMethods({
                       <div className="pm-qr-flex" style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
                         <div className="pm-qr-img" style={{ flexShrink: 0, textAlign: 'center' }}>
                           {hasQrImage ? (
-                            <img
-                              src={electronicConfig.qrImage}
-                              alt={`Mã QR ${opt.title}`}
-                              onError={() => setQrLoadErrors((prev) => ({ ...prev, [opt.id]: true }))}
-                              style={{
-                                width: '180px',
-                                height: '180px',
-                                borderRadius: '12px',
-                                border: electronicConfig.imageBorder,
-                                boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
-                                background: '#ffffff',
-                                objectFit: 'contain',
-                                padding: '4px',
-                              }}
-                            />
+                            <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
+                              <img
+                                src={activeQrSrc}
+                                alt={`Mã QR ${opt.title}`}
+                                onError={() => setQrLoadErrors((prev) => ({ ...prev, [opt.id]: true }))}
+                                style={{
+                                  width: '190px',
+                                  height: '190px',
+                                  borderRadius: '14px',
+                                  border: electronicConfig.imageBorder,
+                                  boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
+                                  background: '#ffffff',
+                                  objectFit: 'contain',
+                                  padding: '6px',
+                                }}
+                              />
+                              <span
+                                style={{
+                                  fontSize: '0.74rem',
+                                  fontWeight: '700',
+                                  color: dynamicQrUrl ? '#15803d' : '#64748b',
+                                  background: dynamicQrUrl ? '#dcfce7' : '#e2e8f0',
+                                  padding: '3px 10px',
+                                  borderRadius: '999px',
+                                }}
+                              >
+                                {dynamicQrUrl
+                                  ? '✓ QR tự động điền số tiền'
+                                  : 'Mã QR tĩnh dự phòng'}
+                              </span>
+                            </div>
                           ) : (
                             <div
                               style={{
-                                width: '180px',
-                                height: '180px',
-                                borderRadius: '12px',
+                                width: '190px',
+                                height: '190px',
+                                borderRadius: '14px',
                                 border: '2px dashed #94a3b8',
                                 background: '#ffffff',
                                 display: 'flex',
@@ -394,29 +529,107 @@ export default function PaymentMethods({
                               }}
                             >
                               <span style={{ fontSize: '1.5rem', marginBottom: '6px' }}>🖼️</span>
-                              <span>Chưa có ảnh QR</span>
-                              <span style={{ fontSize: '0.72rem', marginTop: '4px', wordBreak: 'break-word' }}>
-                                Dán đường dẫn ảnh vào <code>qrImage</code> ({electronicConfig.qrImage || 'trống'})
-                              </span>
+                              <span>Không tải được ảnh QR</span>
                             </div>
                           )}
                         </div>
 
-                        <div style={{ flex: 1, fontSize: '0.92rem' }}>
-                          <div style={{ fontSize: '0.8rem', color: '#64748b', marginBottom: '4px' }}>
-                            Tên chủ tài khoản:
+                        <div style={{ flex: 1, fontSize: '0.9rem', display: 'flex', flexDirection: 'column', gap: '10px', textAlign: 'left' }}>
+                          <div>
+                            <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                              Ngân hàng / Ví nhận:
+                            </div>
+                            <div style={{ fontWeight: '700', color: '#1e293b' }}>
+                              {electronicConfig.bankName}
+                            </div>
                           </div>
+
+                          <div>
+                            <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                              Tên chủ tài khoản:
+                            </div>
+                            <div
+                              style={{
+                                fontWeight: '800',
+                                fontSize: '1.05rem',
+                                textTransform: 'uppercase',
+                                color: electronicConfig.accentColor,
+                                letterSpacing: '0.4px',
+                              }}
+                            >
+                              {electronicConfig.accountName}
+                            </div>
+                          </div>
+
+                          {electronicConfig.accountNo && (
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                              <div>
+                                <div style={{ fontSize: '0.76rem', color: '#64748b' }}>Số tài khoản / Mã ví:</div>
+                                <strong style={{ color: '#0f172a', fontFamily: 'monospace', fontSize: '0.95rem' }}>
+                                  {electronicConfig.accountNo}
+                                </strong>
+                              </div>
+                              <button
+                                type="button"
+                                className="pm-copy-btn"
+                                onClick={() => handleCopyText(`${opt.id}-acc`, electronicConfig.accountNo)}
+                              >
+                                {copiedField === `${opt.id}-acc` ? '✓ Đã chép' : 'Sao chép'}
+                              </button>
+                            </div>
+                          )}
+
                           <div
                             style={{
-                              fontWeight: '800',
-                              fontSize: '1.08rem',
-                              textTransform: 'uppercase',
-                              color: electronicConfig.accentColor,
-                              letterSpacing: '0.4px',
+                              background: '#ffffff',
+                              border: '1px solid #e2e8f0',
+                              borderRadius: '10px',
+                              padding: '10px 12px',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '6px',
                             }}
                           >
-                            {electronicConfig.accountName}
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                              <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Số tiền tự động điền:</span>
+                              <strong style={{ color: '#ff6b35', fontSize: '1.05rem' }}>
+                                {formatCurrency(finalTotal)}
+                              </strong>
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                              <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
+                                Nội dung CK: <strong style={{ color: '#0f172a' }}>{transferNote}</strong>
+                              </span>
+                              <button
+                                type="button"
+                                className="pm-copy-btn"
+                                onClick={() => handleCopyText(`${opt.id}-note`, transferNote)}
+                              >
+                                {copiedField === `${opt.id}-note` ? '✓ Đã chép' : 'Sao chép'}
+                              </button>
+                            </div>
                           </div>
+
+                          <label
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '8px',
+                              fontSize: '0.82rem',
+                              fontWeight: '600',
+                              color: '#1e293b',
+                              cursor: 'pointer',
+                              marginTop: '2px',
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={hasConfirmedTransfer}
+                              onChange={(e) => setHasConfirmedTransfer(e.target.checked)}
+                              style={{ accentColor: '#16a34a', width: '16px', height: '16px' }}
+                            />
+                            <span>Tôi đã quét mã QR & hoàn tất chuyển khoản {formatCurrency(finalTotal)}</span>
+                          </label>
                         </div>
                       </div>
                     </div>
@@ -468,6 +681,12 @@ export default function PaymentMethods({
             placeholder="Nhập mã: PETJOY10, FREESHIP, CHAOBANMOI"
             value={voucherInput}
             onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !appliedVoucher) {
+                e.preventDefault();
+                handleApplyVoucher();
+              }
+            }}
             disabled={!!appliedVoucher}
             style={{
               flex: 1,
@@ -501,7 +720,6 @@ export default function PaymentMethods({
           </button>
         </div>
 
-        {/* Thông báo voucher */}
         {voucherMessage && (
           <div
             style={{
@@ -515,7 +733,6 @@ export default function PaymentMethods({
           </div>
         )}
 
-        {/* Gợi ý mã có sẵn */}
         {!appliedVoucher && (
           <div style={{ marginTop: '12px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <span style={{ fontSize: '0.78rem', color: '#64748b' }}>Gợi ý mã:</span>
@@ -546,7 +763,7 @@ export default function PaymentMethods({
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', fontSize: '0.92rem' }}>
-          <span style={{ color: '#64748b' }}>Tổng giá trị thú cưng & phụ kiện ({cartItems.length} món):</span>
+          <span style={{ color: '#64748b' }}>Tổng giá trị thú cưng & phụ kiện ({totalItemsCount} sản phẩm):</span>
           <strong>{formatCurrency(totalPrice)}</strong>
         </div>
 
@@ -557,7 +774,6 @@ export default function PaymentMethods({
           </strong>
         </div>
 
-        {/* Dòng giảm giá voucher nếu có */}
         {appliedVoucher && discountAmount > 0 && (
           <div
             style={{

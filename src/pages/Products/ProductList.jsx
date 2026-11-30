@@ -144,9 +144,14 @@ export default function ProductList({
   onSelectProduct,
   onViewDetail,
 }) {
-  // Kết hợp danh sách sản phẩm với các sản phẩm phụ kiện thú cưng có dữ liệu size chuẩn hóa
+  // Sử dụng trực tiếp danh sách products đã lọc từ App (đồng bộ với Admin & kho hàng)
+  // Chỉ fallback về SAMPLE_PRODUCTS + ACCESSORY_PRODUCTS khi component được dùng độc lập không truyền prop products
   const displayProducts = useMemo(() => {
-    const baseList = Array.isArray(products) && products.length > 0 ? products : (products ? [] : SAMPLE_PRODUCTS);
+    if (Array.isArray(products)) {
+      return products;
+    }
+
+    const baseList = SAMPLE_PRODUCTS;
     const existingNames = new Set(baseList.map((p) => (p.name ? p.name.toLowerCase() : String(p.id))));
     const additional = ACCESSORY_PRODUCTS.filter((p) => !existingNames.has(p.name.toLowerCase()));
 
@@ -516,34 +521,53 @@ export default function ProductList({
                       {product.name}
                     </h3>
 
-                    {/* Giá tiền */}
+                    {/* Giá tiền & Tồn kho */}
                     <div
                       style={{
                         display: 'flex',
-                        alignItems: 'baseline',
-                        gap: '10px',
-                        marginBottom: '16px',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        marginBottom: '12px',
                         marginTop: 'auto',
+                        flexWrap: 'wrap',
                       }}
                     >
-                      <span
-                        style={{
-                          fontSize: '1.25rem',
-                          fontWeight: '800',
-                          color: '#ff6b35',
-                        }}
-                      >
-                        {formatPriceVND(product.price)}
-                      </span>
-                      {product.originalPrice && product.originalPrice > product.price && (
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
                         <span
                           style={{
-                            fontSize: '0.85rem',
-                            color: '#94a3b8',
-                            textDecoration: 'line-through',
+                            fontSize: '1.25rem',
+                            fontWeight: '800',
+                            color: '#ff6b35',
                           }}
                         >
-                          {formatPriceVND(product.originalPrice)}
+                          {formatPriceVND(product.price)}
+                        </span>
+                        {product.originalPrice && product.originalPrice > product.price && (
+                          <span
+                            style={{
+                              fontSize: '0.85rem',
+                              color: '#94a3b8',
+                              textDecoration: 'line-through',
+                            }}
+                          >
+                            {formatPriceVND(product.originalPrice)}
+                          </span>
+                        )}
+                      </div>
+
+                      {product.stock !== undefined && (
+                        <span
+                          style={{
+                            fontSize: '0.74rem',
+                            fontWeight: '700',
+                            padding: '2px 8px',
+                            borderRadius: '999px',
+                            background: product.stock <= 0 ? '#fee2e2' : product.stock <= 3 ? '#fef3c7' : '#ecfdf5',
+                            color: product.stock <= 0 ? '#b91c1c' : product.stock <= 3 ? '#b45309' : '#047857',
+                          }}
+                        >
+                          {product.stock <= 0 ? 'Hết hàng' : `Còn ${product.stock}`}
                         </span>
                       )}
                     </div>
@@ -566,6 +590,7 @@ export default function ProductList({
 
                       <button
                         className="btn-secondary-cta"
+                        disabled={product.stock !== undefined && product.stock <= 0}
                         onClick={() => onAddToCart && onAddToCart(product)}
                         style={{
                           flex: 1,
@@ -573,9 +598,11 @@ export default function ProductList({
                           fontSize: '0.88rem',
                           borderRadius: '12px',
                           whiteSpace: 'nowrap',
+                          opacity: product.stock !== undefined && product.stock <= 0 ? 0.5 : 1,
+                          cursor: product.stock !== undefined && product.stock <= 0 ? 'not-allowed' : 'pointer',
                         }}
                       >
-                        Thêm vào giỏ
+                        {product.stock !== undefined && product.stock <= 0 ? 'Hết hàng' : 'Thêm vào giỏ'}
                       </button>
                     </div>
                   </div>
