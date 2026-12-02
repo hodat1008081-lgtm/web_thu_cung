@@ -10,7 +10,7 @@ export default function TrackingTimeline({ initialOrderId = '', onGoShopping, on
   const [activeOrderId, setActiveOrderId] = useState(initialOrderId);
   const [searchError, setSearchError] = useState(null);
 
-  // Lọc các đơn của user đang đăng nhập (hoặc toàn bộ nếu admin) để gợi ý nhanh
+  // Lọc đúng danh sách đơn của currentUser đang đăng nhập (hoặc toàn bộ nếu là admin)
   const userOrders =
     currentUser?.role === 'admin'
       ? orders
@@ -20,12 +20,13 @@ export default function TrackingTimeline({ initialOrderId = '', onGoShopping, on
             o.userId === currentUser.id ||
             (o.customerEmail && o.customerEmail.toLowerCase() === currentUser.email.toLowerCase())
         )
-      : orders;
+      : [];
 
   const currentOrder =
-    orders.find((o) => o.id?.toLowerCase() === (activeOrderId || '').toLowerCase()) ||
+    (activeOrderId
+      ? orders.find((o) => o.id?.toLowerCase() === activeOrderId.toLowerCase())
+      : null) ||
     userOrders[0] ||
-    orders[0] ||
     null;
 
   const getTimelineStep = (status) => {
@@ -188,11 +189,11 @@ export default function TrackingTimeline({ initialOrderId = '', onGoShopping, on
           </div>
         )}
 
-        {/* Danh sách các đơn thực tế để chuyển nhanh */}
-        {orders.length > 0 && (
+        {/* Danh sách các đơn thực tế của tài khoản đang đăng nhập */}
+        {userOrders.length > 0 && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginTop: '14px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.8rem', color: '#94a3b8' }}>Đơn hàng gần đây:</span>
-            {orders.slice(0, 5).map((o) => (
+            <span style={{ fontSize: '0.8rem', color: '#94a3b8' }}>Đơn hàng của bạn:</span>
+            {userOrders.slice(0, 5).map((o) => (
               <button
                 key={o.id}
                 type="button"

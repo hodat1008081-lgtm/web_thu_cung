@@ -1,5 +1,6 @@
 // src/components/Header/Header.jsx
 import SearchBar from '../Search/SearchBar';
+import { useStore } from '../../context/StoreContext';
 
 export default function Header({
   searchTerm,
@@ -15,9 +16,12 @@ export default function Header({
   onOpenServiceModal,
   onNavigateTab,
   currentTab = 'home',
-  currentUser = null,
-  onLogout,
+  currentUser: propCurrentUser,
+  onLogout: propOnLogout,
 }) {
+  const store = useStore();
+  const currentUser = propCurrentUser !== undefined ? propCurrentUser : store.currentUser;
+  const onLogout = propOnLogout || store.logout;
   return (
     <header className="main-header">
       {/* Top Bar Thông Báo */}
@@ -192,9 +196,9 @@ export default function Header({
                 onClick={onLogout}
                 className="btn-secondary-cta"
                 title="Đăng xuất tài khoản"
-                style={{ padding: '6px 10px', fontSize: '0.78rem', borderRadius: '20px' }}
+                style={{ padding: '6px 12px', fontSize: '0.78rem', borderRadius: '20px' }}
               >
-                Thoát ⎋
+                Đăng xuất ⎋
               </button>
             </div>
           ) : (
@@ -206,7 +210,7 @@ export default function Header({
                 <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
                 <circle cx="12" cy="7" r="4"></circle>
               </svg>
-              <span>Đăng nhập</span>
+              <span>Đăng nhập / Đăng ký</span>
             </button>
           )}
         </div>
