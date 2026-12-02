@@ -21,7 +21,7 @@ export default function Login({ onLoginSuccess, onSwitchToRegister, onClose }) {
     }
   };
 
-  return (
+  return 
     // 1. Nền trang màu pastel nhẹ nhàng (amber-50/orange-50), flex căn giữa toàn màn hình
     <div className="min-h-screen w-full bg-gradient-to-br from-amber-50 via-orange-50 to-emerald-50 flex items-center justify-center p-4">
       

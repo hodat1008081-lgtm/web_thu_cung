@@ -463,7 +463,7 @@ export function StoreProvider({ children }) {
   // 4. NGHIỆP VỤ ĐẶT HÀNG & TỰ ĐỘNG TĂNG/GIẢM KHO (ORDERS)
   // =========================================================================
   const placeOrder = useCallback(
-    ({ customerInfo, paymentMethod }) => {
+    ({ customerInfo, paymentMethod, shippingFee: customShippingFee, discountAmount = 0, voucherCode = null }) => {
       // Bắt buộc đăng nhập mới được đặt hàng
       if (!currentUser) {
         return {
@@ -510,8 +510,10 @@ export function StoreProvider({ children }) {
       });
 
       const subtotal = normalizedItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
-      const shippingFee = subtotal >= 500000 ? 0 : 50000;
-      const totalAmount = subtotal + shippingFee;
+      const shippingFee =
+        typeof customShippingFee === 'number' ? customShippingFee : subtotal >= 500000 ? 0 : 50000;
+      const safeDiscount = Math.max(0, Number(discountAmount) || 0);
+      const totalAmount = Math.max(0, subtotal + shippingFee - (voucherCode === 'FREESHIP' ? 0 : safeDiscount));
 
       const orderId = `PET-${Date.now().toString().slice(-6)}`;
       const newOrder = {
@@ -530,6 +532,8 @@ export function StoreProvider({ children }) {
         petName: normalizedItems.map((i) => `${i.name} (x${i.quantity})`).join(', '),
         subtotal,
         shippingFee,
+        discountAmount: safeDiscount,
+        voucherCode,
         totalAmount,
         paymentMethod: paymentMethod || 'Thanh toán khi nhận hàng (COD)',
         status: 'Chờ xác nhận',

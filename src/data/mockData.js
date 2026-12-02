@@ -12,6 +12,8 @@ export const DEFAULT_ADMIN_USER = {
   createdAt: '01/01/2026',
 };
 
+export const ADMIN_ACCOUNT = DEFAULT_ADMIN_USER;
+
 // Danh sách users khởi tạo ban đầu (chỉ gồm tài khoản Admin mặc định)
 export const INITIAL_USERS = [DEFAULT_ADMIN_USER];
 

@@ -2,6 +2,7 @@
 // Nhiệm vụ: Trâm & Nhóm - Phân hệ Xác thực & Đăng nhập kết nối StoreContext
 import { useState } from 'react';
 import { useStore } from '../../context/StoreContext';
+import { ADMIN_ACCOUNT } from '../../data/mockData';
 
 export default function Login({ onLoginSuccess, onSwitchToRegister, onClose }) {
   const { login, loginSocial } = useStore();
@@ -12,8 +13,8 @@ export default function Login({ onLoginSuccess, onSwitchToRegister, onClose }) {
 
   // Hàm điền nhanh tài khoản Admin mặc định để test tiện lợi
   const handleFillAdmin = () => {
-    setIdentifier('admin@petcare.com');
-    setPassword('admin123');
+    setIdentifier(ADMIN_ACCOUNT.email);
+    setPassword(ADMIN_ACCOUNT.password);
     setErrorMessage('');
   };
 

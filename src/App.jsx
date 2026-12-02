@@ -364,8 +364,20 @@ export default function App() {
   };
 
   // Xác nhận đặt hàng từ PaymentMethods (trừ kho tự động & lưu đơn thật vào StoreContext)
-  const handleConfirmOrder = ({ customerInfo: formInfo, paymentMethod }) => {
-    const res = placeOrder({ customerInfo: formInfo, paymentMethod });
+  const handleConfirmOrder = ({
+    customerInfo: formInfo,
+    paymentMethod,
+    shippingFee,
+    discountAmount,
+    voucherCode,
+  }) => {
+    const res = placeOrder({
+      customerInfo: formInfo,
+      paymentMethod,
+      shippingFee,
+      discountAmount,
+      voucherCode,
+    });
 
     if (res.requireLogin) {
       showToast(res.message);
