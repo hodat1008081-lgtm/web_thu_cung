@@ -1,23 +1,17 @@
 // src/pages/Checkout/PaymentMethods.jsx
-// Nhiệm vụ: Hiển - Tích hợp các cổng thanh toán, QR động tự động điền số tiền & xác nhận đặt hàng
-import { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
+// Nhiệm vụ: Hiển - Tích hợp các cổng thanh toán bằng mã QR tĩnh có sẵn & xác nhận đặt hàng
+import { useState } from 'react';
 import { formatCurrency } from '../../data/products';
-import { buildDynamicVietQr } from '../../utils/vietqr';
 
 // ========================================================
-// CẤU HÌNH THANH TOÁN ĐIỆN TỬ (VIETQR ĐỘNG TỰ ĐIỀN SỐ TIỀN)
-// Có thể thay `baseQrPayload` hoặc `bankBin` + `accountNo` để đổi tài khoản nhận tiền.
-// `qrImage` dùng làm ảnh dự phòng nếu trình duyệt không tạo được QR động.
+// CẤU HÌNH THANH TOÁN ĐIỆN TỬ (SỬ DỤNG ẢNH MÃ QR CÓ SẴN)
+// Đặt ảnh QR của bạn vào thư mục public/image/ với tên tương ứng bên dưới.
 // ========================================================
 const ELECTRONIC_PAYMENT_CONFIG = {
   qr: {
     accountName: 'LE MINH HIEN',
     bankName: 'Techcombank',
-    bankBin: '970407',
     accountNo: '19077033933014',
-    baseQrPayload:
-      '00020101021138580010A000000727012800069704070114190770339330140208QRIBFTTA5204601153037045802VN5903TCB6005Hanoi63048491',
     qrImage: '/image/qr-ngan-hang.png',
     panelBg: '#f8fafc',
     panelBorder: '1px solid #e2e8f0',
@@ -26,11 +20,8 @@ const ELECTRONIC_PAYMENT_CONFIG = {
   },
   momo: {
     accountName: 'LE MINH HIEN',
-    bankName: 'Ví MoMo (VietQR)',
-    bankBin: '971025',
+    bankName: 'Ví MoMo',
     accountNo: 'MOMOW2W3842607',
-    baseQrPayload:
-      '00020101021138630010A000000727013300069710250119PSP26311184000001190208QRIBFTTA53037045802VN62440514MOMOW2W38426070622Bh9XJlgON2YP2RZyRTqbTQ6304DBE2',
     qrImage: '/image/qr-momo.png',
     panelBg: '#fff5f7',
     panelBorder: '1px solid #fbcfe8',
@@ -73,14 +64,8 @@ export default function PaymentMethods({
   const [selectedMethod, setSelectedMethod] = useState('cod');
   const [isProcessing, setIsProcessing] = useState(false);
   const [qrLoadErrors, setQrLoadErrors] = useState({});
-  const [dynamicQrUrls, setDynamicQrUrls] = useState({});
   const [copiedField, setCopiedField] = useState(null);
   const [hasConfirmedTransfer, setHasConfirmedTransfer] = useState(false);
-
-  // Mã đơn dự kiến cố định trong phiên thanh toán để gắn vào nội dung QR
-  const [orderDraftCode] = useState(
-    () => `PET-${Date.now().toString().slice(-6)}`
-  );
 
   // Quản lý voucher / mã giảm giá
   const [voucherInput, setVoucherInput] = useState('');
@@ -114,8 +99,6 @@ export default function PaymentMethods({
     totalPrice + finalShippingFee - (appliedVoucher?.type === 'shipping' ? 0 : discountAmount)
   );
 
-  const transferNote = `PETCARE ${orderDraftCode}`;
-
   const paymentOptions = [
     {
       id: 'cod',
@@ -127,62 +110,15 @@ export default function PaymentMethods({
       id: 'qr',
       icon: '🏦',
       title: 'Chuyển khoản QR Ngân hàng',
-      description: 'Quét mã VietQR — Tự động điền chính xác số tiền & nội dung đơn hàng.',
+      description: 'Quét mã QR tài khoản ngân hàng & nhập đúng số tiền thanh toán bên dưới.',
     },
     {
       id: 'momo',
       icon: '👛',
       title: 'Ví Điện Tử MoMo',
-      description: 'Quét mã QR MoMo (VietQR) — Tự động điền chính xác số tiền thanh toán.',
+      description: 'Quét mã QR ví MoMo & nhập đúng số tiền thanh toán bên dưới.',
     },
   ];
-
-  // Tạo lại mã QR động mỗi khi số tiền thanh toán hoặc phương thức thay đổi
-  useEffect(() => {
-    let isCancelled = false;
-
-    const generateAllQr = async () => {
-      const entries = Object.entries(ELECTRONIC_PAYMENT_CONFIG);
-      const nextUrls = {};
-
-      for (const [methodId, cfg] of entries) {
-        const payload = buildDynamicVietQr({
-          basePayload: cfg.baseQrPayload,
-          bankBin: cfg.bankBin,
-          accountNo: cfg.accountNo,
-          amount: finalTotal,
-          description: transferNote,
-        });
-
-        if (!payload) continue;
-
-        try {
-          const dataUrl = await QRCode.toDataURL(payload, {
-            width: 240,
-            margin: 1,
-            errorCorrectionLevel: 'M',
-            color: {
-              dark: '#0f172a',
-              light: '#ffffff',
-            },
-          });
-          nextUrls[methodId] = dataUrl;
-        } catch (err) {
-          console.error(`Lỗi tạo QR động cho ${methodId}:`, err);
-        }
-      }
-
-      if (!isCancelled) {
-        setDynamicQrUrls(nextUrls);
-        setQrLoadErrors({});
-      }
-    };
-
-    generateAllQr();
-    return () => {
-      isCancelled = true;
-    };
-  }, [finalTotal, transferNote]);
 
   const handleCopyText = async (fieldKey, text) => {
     try {
@@ -233,6 +169,7 @@ export default function PaymentMethods({
       setIsProcessing(false);
       const selectedOption = paymentOptions.find((o) => o.id === selectedMethod);
       const isElectronic = selectedMethod === 'qr' || selectedMethod === 'momo';
+      const orderId = `PET-${Date.now().toString().slice(-6)}`;
       const paymentStatus = !isElectronic
         ? 'pending_cod'
         : hasConfirmedTransfer
@@ -240,8 +177,8 @@ export default function PaymentMethods({
         : 'awaiting_payment';
 
       const orderData = {
-        id: orderDraftCode,
-        orderId: orderDraftCode,
+        id: orderId,
+        orderId,
         userId: currentUser?.id || null,
         customerEmail: currentUser?.email || customerInfo.email || '',
         createdAt: `${new Date().toLocaleTimeString('vi-VN')} ${new Date().toLocaleDateString('vi-VN')}`,
@@ -263,7 +200,6 @@ export default function PaymentMethods({
         paymentMethod: selectedOption?.title || 'Thanh toán khi nhận hàng (COD)',
         paymentMethodId: selectedMethod,
         paymentStatus,
-        paymentRef: isElectronic ? transferNote : null,
         status: 'pending',
       };
 
@@ -459,12 +395,11 @@ export default function PaymentMethods({
                 )}
 
                 {/* ========================================================
-                    CHI TIẾT: THANH TOÁN ĐIỆN TỬ (QR ĐỘNG TỰ ĐIỀN SỐ TIỀN)
+                    CHI TIẾT: THANH TOÁN ĐIỆN TỬ (ẢNH MÃ QR CÓ SẴN)
                    ======================================================== */}
                 {isSelected && ELECTRONIC_PAYMENT_CONFIG[opt.id] && (() => {
                   const electronicConfig = ELECTRONIC_PAYMENT_CONFIG[opt.id];
-                  const dynamicQrUrl = dynamicQrUrls[opt.id];
-                  const activeQrSrc = dynamicQrUrl || electronicConfig.qrImage;
+                  const activeQrSrc = electronicConfig.qrImage;
                   const hasQrImage = Boolean(activeQrSrc) && !qrLoadErrors[opt.id];
 
                   return (
@@ -479,37 +414,21 @@ export default function PaymentMethods({
                       <div className="pm-qr-flex" style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
                         <div className="pm-qr-img" style={{ flexShrink: 0, textAlign: 'center' }}>
                           {hasQrImage ? (
-                            <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
-                              <img
-                                src={activeQrSrc}
-                                alt={`Mã QR ${opt.title}`}
-                                onError={() => setQrLoadErrors((prev) => ({ ...prev, [opt.id]: true }))}
-                                style={{
-                                  width: '190px',
-                                  height: '190px',
-                                  borderRadius: '14px',
-                                  border: electronicConfig.imageBorder,
-                                  boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
-                                  background: '#ffffff',
-                                  objectFit: 'contain',
-                                  padding: '6px',
-                                }}
-                              />
-                              <span
-                                style={{
-                                  fontSize: '0.74rem',
-                                  fontWeight: '700',
-                                  color: dynamicQrUrl ? '#15803d' : '#64748b',
-                                  background: dynamicQrUrl ? '#dcfce7' : '#e2e8f0',
-                                  padding: '3px 10px',
-                                  borderRadius: '999px',
-                                }}
-                              >
-                                {dynamicQrUrl
-                                  ? '✓ QR tự động điền số tiền'
-                                  : 'Mã QR tĩnh dự phòng'}
-                              </span>
-                            </div>
+                            <img
+                              src={activeQrSrc}
+                              alt={`Mã QR ${opt.title}`}
+                              onError={() => setQrLoadErrors((prev) => ({ ...prev, [opt.id]: true }))}
+                              style={{
+                                width: '190px',
+                                height: '190px',
+                                borderRadius: '14px',
+                                border: electronicConfig.imageBorder,
+                                boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
+                                background: '#ffffff',
+                                objectFit: 'contain',
+                                padding: '6px',
+                              }}
+                            />
                           ) : (
                             <div
                               style={{
@@ -529,7 +448,7 @@ export default function PaymentMethods({
                               }}
                             >
                               <span style={{ fontSize: '1.5rem', marginBottom: '6px' }}>🖼️</span>
-                              <span>Không tải được ảnh QR</span>
+                              <span>Chưa tìm thấy ảnh {activeQrSrc}</span>
                             </div>
                           )}
                         </div>
@@ -586,28 +505,15 @@ export default function PaymentMethods({
                               borderRadius: '10px',
                               padding: '10px 12px',
                               display: 'flex',
-                              flexDirection: 'column',
-                              gap: '6px',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: '8px',
                             }}
                           >
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                              <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Số tiền tự động điền:</span>
-                              <strong style={{ color: '#ff6b35', fontSize: '1.05rem' }}>
-                                {formatCurrency(finalTotal)}
-                              </strong>
-                            </div>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                              <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
-                                Nội dung CK: <strong style={{ color: '#0f172a' }}>{transferNote}</strong>
-                              </span>
-                              <button
-                                type="button"
-                                className="pm-copy-btn"
-                                onClick={() => handleCopyText(`${opt.id}-note`, transferNote)}
-                              >
-                                {copiedField === `${opt.id}-note` ? '✓ Đã chép' : 'Sao chép'}
-                              </button>
-                            </div>
+                            <span style={{ fontSize: '0.82rem', color: '#64748b' }}>Số tiền cần thanh toán:</span>
+                            <strong style={{ color: '#ff6b35', fontSize: '1.08rem' }}>
+                              {formatCurrency(finalTotal)}
+                            </strong>
                           </div>
 
                           <label
