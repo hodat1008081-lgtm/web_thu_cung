@@ -1,10 +1,11 @@
 // src/pages/Auth/Login.jsx
-// Nhiệm vụ: Trâm & Nhóm - Phân hệ Xác thực & Đăng nhập (Role-based Authentication)
+// Nhiệm vụ: Trâm & Nhóm - Phân hệ Xác thực & Đăng nhập kết nối StoreContext
 import { useState } from 'react';
+import { useStore } from '../../context/StoreContext';
 import { ADMIN_ACCOUNT } from '../../data/mockData';
-import { findRegisteredAccount } from '../../data/account_register';
 
-export default function Login({ onLoginSuccess, onSwitchToRegister, onClose, users = [] }) {
+export default function Login({ onLoginSuccess, onSwitchToRegister, onClose }) {
+  const { login, loginSocial } = useStore();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
@@ -17,65 +18,26 @@ export default function Login({ onLoginSuccess, onSwitchToRegister, onClose, use
     setErrorMessage('');
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
     setErrorMessage('');
 
-    const cleanId = identifier.trim().toLowerCase();
-
-    // 1. Kiểm tra tài khoản Admin cố định
-    if (cleanId === ADMIN_ACCOUNT.email.toLowerCase() && password === ADMIN_ACCOUNT.password) {
-      if (onLoginSuccess) {
-        onLoginSuccess(ADMIN_ACCOUNT);
-      }
+    const result = login(identifier, password);
+    if (!result.ok) {
+      setErrorMessage(result.message);
       return;
     }
 
-    // 2. Tìm kiếm trong tài khoản khách hàng đã đăng ký (lưu trong account_register) hoặc danh sách users
-    const registeredUser = await findRegisteredAccount(cleanId, password);
-    const matchedUser =
-      registeredUser ||
-      users.find(
-        (u) =>
-          (u.email?.toLowerCase() === cleanId || u.phone === cleanId) &&
-          u.password === password
-      );
-
-    if (matchedUser) {
-      if (onLoginSuccess) {
-        onLoginSuccess({
-          name: matchedUser.name,
-          email: matchedUser.email,
-          role: matchedUser.role || 'user',
-          phone: matchedUser.phone,
-        });
-      }
-      return;
+    if (onLoginSuccess) {
+      onLoginSuccess(result.user);
     }
+  };
 
-    // 3. Nếu cố tình nhập email Admin mà sai mật khẩu
-    if (cleanId === ADMIN_ACCOUNT.email.toLowerCase()) {
-      setErrorMessage(`Mật khẩu tài khoản Admin không đúng! (Mặc định: ${ADMIN_ACCOUNT.password})`);
-      return;
+  const handleSocial = (provider) => {
+    const result = loginSocial(provider);
+    if (result.ok && onLoginSuccess) {
+      onLoginSuccess(result.user);
     }
-
-    if (cleanId && password.length >= 6) {
-      // Đăng nhập thành công với vai trò user
-      const displayName = cleanId.includes('@')
-        ? cleanId.split('@')[0]
-        : `Khách hàng ${cleanId.slice(-4)}`;
-      if (onLoginSuccess) {
-        onLoginSuccess({
-          name: displayName,
-          email: cleanId.includes('@') ? cleanId : `${cleanId}@petcare.local`,
-          role: 'user',
-          phone: !cleanId.includes('@') ? cleanId : '',
-        });
-      }
-      return;
-    }
-
-    setErrorMessage('Email/Số điện thoại hoặc mật khẩu không hợp lệ (tối thiểu 6 ký tự)!');
   };
 
   return (
@@ -102,10 +64,10 @@ export default function Login({ onLoginSuccess, onSwitchToRegister, onClose, use
 
       <h3 className="modal-title">Chào Mừng Trở Lại! 🐾</h3>
       <p className="modal-subtitle">
-        Đăng nhập để xem giỏ hàng, tra cứu đơn hàng và quản lý tài khoản
+        Đăng nhập để đặt mua thú cưng, theo dõi đơn hàng và tích điểm đổi quà
       </p>
 
-      {/* Hộp gợi ý tài khoản Admin theo yêu cầu */}
+      {/* Hộp gợi ý tài khoản Admin mặc định */}
       <div
         style={{
           background: '#fff7ed',
@@ -210,14 +172,7 @@ export default function Login({ onLoginSuccess, onSwitchToRegister, onClose, use
       <div style={{ display: 'flex', gap: '10px' }}>
         <button
           type="button"
-          onClick={() =>
-            onLoginSuccess &&
-            onLoginSuccess({
-              name: 'Google Member',
-              email: 'google_user@gmail.com',
-              role: 'user',
-            })
-          }
+          onClick={() => handleSocial('google')}
           className="btn-secondary-cta"
           style={{ flex: 1, padding: '10px', fontSize: '0.88rem' }}
         >
@@ -225,14 +180,7 @@ export default function Login({ onLoginSuccess, onSwitchToRegister, onClose, use
         </button>
         <button
           type="button"
-          onClick={() =>
-            onLoginSuccess &&
-            onLoginSuccess({
-              name: 'Facebook Member',
-              email: 'facebook_user@petcare.vn',
-              role: 'user',
-            })
-          }
+          onClick={() => handleSocial('facebook')}
           className="btn-secondary-cta"
           style={{ flex: 1, padding: '10px', fontSize: '0.88rem' }}
         >

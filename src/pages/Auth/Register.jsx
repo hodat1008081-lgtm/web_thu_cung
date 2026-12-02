@@ -1,9 +1,10 @@
 // src/pages/Auth/Register.jsx
 // Nhiệm vụ: Trâm & Nhóm - Phân hệ Đăng ký tài khoản thành viên (Mặc định role: "user")
 import { useState } from 'react';
-import { saveRegisteredAccount, isAccountRegistered } from '../../data/account_register';
+import { useStore } from '../../context/StoreContext';
 
 export default function Register({ onRegisterSuccess, onSwitchToLogin, onClose }) {
+  const { register } = useStore();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -12,7 +13,7 @@ export default function Register({ onRegisterSuccess, onSwitchToLogin, onClose }
   const [agreeTerms, setAgreeTerms] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
     setErrorMessage('');
 
@@ -29,30 +30,20 @@ export default function Register({ onRegisterSuccess, onSwitchToLogin, onClose }
       return;
     }
 
-     try {
-      const exists = await isAccountRegistered(email, phone);
-      if (exists) {
-        setErrorMessage('Email hoặc số điện thoại này đã được đăng ký! Vui lòng chuyển sang Đăng nhập.');
-        return;
-      }
+    const result = register({
+      name: fullName,
+      email,
+      phone,
+      password,
+    });
 
-      const newUser = {
-        id: `USR-${Date.now()}`,
-        name: fullName.trim(),
-        email: email.trim().toLowerCase(),
-        phone: phone.trim(),
-        password,
-        role: 'user',
-        createdAt: new Date().toLocaleDateString('vi-VN'),
-      };
+    if (!result.ok) {
+      setErrorMessage(result.message);
+      return;
+    }
 
-      await saveRegisteredAccount(newUser);
-
-      if (onRegisterSuccess) {
-        onRegisterSuccess(newUser);
-      }
-    } catch (err) {
-      setErrorMessage('Lỗi kết nối Firebase: ' + err.message);
+    if (onRegisterSuccess) {
+      onRegisterSuccess(result.user);
     }
   };
 
@@ -80,7 +71,7 @@ export default function Register({ onRegisterSuccess, onSwitchToLogin, onClose }
 
       <h3 className="modal-title">Gia Nhập PetCare Joy! 🐶</h3>
       <p className="modal-subtitle">
-        Tạo tài khoản thành viên để nhận voucher <strong>10%</strong> và tích điểm đổi quà
+        Tạo tài khoản thành viên để nhận voucher <strong>10%</strong> và đặt mua bé cưng
       </p>
 
       {errorMessage && (
@@ -180,7 +171,7 @@ export default function Register({ onRegisterSuccess, onSwitchToLogin, onClose }
         >
           <span>🛡️</span>
           <span>
-            Tài khoản mới được tạo với vai trò: <strong style={{ color: '#ff6b35' }}>Khách hàng (User)</strong>
+            Tài khoản mới được lưu với vai trò: <strong style={{ color: '#ff6b35' }}>Khách hàng (User)</strong>
           </span>
         </div>
 
